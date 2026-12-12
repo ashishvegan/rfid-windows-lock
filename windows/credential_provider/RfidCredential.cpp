@@ -30,7 +30,7 @@ static bool LookupNegotiatePackage(ULONG* outPkgId) {
     }
 
     LSA_STRING pkgName{};
-    const char* name = NEGOSSP_NAME_A;
+    const char* name = "Negotiate";
     pkgName.Buffer = const_cast<PCHAR>(name);
     pkgName.Length = static_cast<USHORT>(strlen(name));
     pkgName.MaximumLength = pkgName.Length + 1;
