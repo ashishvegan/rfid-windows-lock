@@ -1,0 +1,22 @@
+# Build outputs
+windows/build/
+windows/out/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.lib
+*.exp
+
+# PlatformIO / Arduino
+firmware/.pio/
+firmware/.vscode/
+
+# Visual Studio / CMake
+.vs/
+CMakeUserPresets.json
+*.user
+*.suo
+
+# Secrets / local config
+config.dat

@@ -1,0 +1,50 @@
+name: Build RFID Windows Lock
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (x64)
+        run: cmake -S windows -B windows/build -A x64
+
+      - name: Build Release
+        run: cmake --build windows/build --config Release
+
+      - name: Upload Windows Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries-x64
+          path: |
+            windows/build/Release/RfidCredentialProvider.dll
+            windows/build/Release/RfidLockService.exe
+            windows/build/Release/rfid-lock-cli.exe
+
+  build-firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build ESP32 Firmware
+        working-directory: firmware
+        run: pio run
+
+      - name: Upload Firmware Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-firmware
+          path: firmware/.pio/build/esp32dev/firmware.bin
