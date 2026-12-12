@@ -18,7 +18,7 @@ if ($svc) {
 
 $installedDll = Join-Path $InstallDir "RfidCredentialProvider.dll"
 if (Test-Path $installedDll) {
-    & regsvr32.exe /u /s "$installedDll"
+    Start-Process -FilePath "regsvr32.exe" -ArgumentList "/u", "/s", "`"$installedDll`"" -Wait | Out-Null
     Write-Host "Unregistered RfidCredentialProvider.dll."
 }
 

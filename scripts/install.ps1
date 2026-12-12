@@ -35,9 +35,9 @@ $installedSvc = Join-Path $InstallDir "RfidLockService.exe"
 $installedCli = Join-Path $InstallDir "rfid-lock-cli.exe"
 
 Write-Host "Registering Custom Windows Credential Provider..."
-& regsvr32.exe /s "$installedDll"
-if ($LASTEXITCODE -ne 0) {
-    throw "regsvr32 failed with exit code $LASTEXITCODE"
+$regProc = Start-Process -FilePath "regsvr32.exe" -ArgumentList "/s", "`"$installedDll`"" -Wait -PassThru
+if ($regProc.ExitCode -ne 0) {
+    throw "regsvr32 failed with exit code $($regProc.ExitCode)"
 }
 
 Write-Host "Installing RfidLockService..."

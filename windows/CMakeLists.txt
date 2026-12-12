@@ -12,6 +12,7 @@ add_compile_definitions(
 )
 
 if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     add_compile_options(/W4 /EHsc /O2)
 endif()
 
