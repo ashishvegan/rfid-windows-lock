@@ -2,6 +2,7 @@
 #include "../common/Protocol.h"
 #include "../common/CryptoDpapi.h"
 #include <ntsecapi.h>
+#include <wincred.h>
 #include <shlwapi.h>
 #include <cstring>
 
@@ -194,56 +195,46 @@ IFACEMETHODIMP RfidCredential::GetSerialization(
         return E_FAIL;
     }
 
-    std::wstring domain = cfg.domain;
-    if (domain.empty()) {
-        wchar_t compName[MAX_COMPUTERNAME_LENGTH + 1] = {0};
-        DWORD compLen = MAX_COMPUTERNAME_LENGTH + 1;
-        if (GetComputerNameW(compName, &compLen)) {
-            domain = compName;
-        } else {
-            domain = L".";
-        }
+    std::wstring fullUser = (!cfg.domain.empty() && cfg.domain != L".")
+        ? (cfg.domain + L"\\" + cfg.username)
+        : cfg.username;
+
+    DWORD cbAuth = 0;
+    CredPackAuthenticationBufferW(
+        0,
+        const_cast<LPWSTR>(fullUser.c_str()),
+        const_cast<LPWSTR>(cfg.password.c_str()),
+        nullptr,
+        &cbAuth);
+
+    if (cbAuth == 0) {
+        cfg.Wipe();
+        return E_FAIL;
     }
 
-    const size_t domBytes  = domain.size() * sizeof(wchar_t);
-    const size_t userBytes = cfg.username.size() * sizeof(wchar_t);
-    const size_t passBytes = cfg.password.size() * sizeof(wchar_t);
-
-    const size_t structSize = sizeof(KERB_INTERACTIVE_UNLOCK_LOGON);
-    const size_t totalSize  = structSize + domBytes + userBytes + passBytes + 3 * sizeof(wchar_t);
-
-    BYTE* buf = static_cast<BYTE*>(CoTaskMemAlloc(totalSize));
+    BYTE* buf = static_cast<BYTE*>(CoTaskMemAlloc(cbAuth));
     if (!buf) {
         cfg.Wipe();
         return E_OUTOFMEMORY;
     }
-    ZeroMemory(buf, totalSize);
 
-    auto* pUnlock = reinterpret_cast<KERB_INTERACTIVE_UNLOCK_LOGON*>(buf);
-    pUnlock->Logon.MessageType = (m_cpus == CPUS_UNLOCK_WORKSTATION)
-        ? KerbWorkstationUnlockLogon
-        : KerbInteractiveLogon;
-
-    BYTE* cursor = buf + structSize;
-
-    auto packString = [&](const std::wstring& s, UNICODE_STRING& ustr) {
-        size_t bytes = s.size() * sizeof(wchar_t);
-        memcpy(cursor, s.data(), bytes);
-        ustr.Buffer = reinterpret_cast<PWSTR>(cursor);
-        ustr.Length = static_cast<USHORT>(bytes);
-        ustr.MaximumLength = static_cast<USHORT>(bytes + sizeof(wchar_t));
-        cursor += bytes + sizeof(wchar_t);
-    };
-
-    packString(domain, pUnlock->Logon.LogonDomainName);
-    packString(cfg.username, pUnlock->Logon.UserName);
-    packString(cfg.password, pUnlock->Logon.Password);
+    BOOL packed = CredPackAuthenticationBufferW(
+        0,
+        const_cast<LPWSTR>(fullUser.c_str()),
+        const_cast<LPWSTR>(cfg.password.c_str()),
+        buf,
+        &cbAuth);
 
     cfg.Wipe();
 
+    if (!packed) {
+        CoTaskMemFree(buf);
+        return HRESULT_FROM_WIN32(GetLastError());
+    }
+
     pcpcs->ulAuthenticationPackage = authPkg;
     pcpcs->clsidCredentialProvider = RfidLock::CLSID_RfidCredentialProvider;
-    pcpcs->cbSerialization = static_cast<ULONG>(totalSize);
+    pcpcs->cbSerialization = cbAuth;
     pcpcs->rgbSerialization = buf;
 
     *pcpgsr = CPGSR_RETURN_CREDENTIAL_FINISHED;
@@ -252,14 +243,18 @@ IFACEMETHODIMP RfidCredential::GetSerialization(
 
 IFACEMETHODIMP RfidCredential::ReportResult(
     NTSTATUS ntsStatus,
-    NTSTATUS,
+    NTSTATUS ntsSubstatus,
     PWSTR* ppwszOptionalStatusText,
     CREDENTIAL_PROVIDER_STATUS_ICON* pcpsiOptionalStatusIcon) {
     if (ppwszOptionalStatusText) *ppwszOptionalStatusText = nullptr;
     if (pcpsiOptionalStatusIcon) *pcpsiOptionalStatusIcon = CPSI_NONE;
 
     if (ntsStatus != 0) {
-        AllocCoTaskString(L"RFID unlock failed. Check enrolled Windows credentials.", ppwszOptionalStatusText);
+        wchar_t msg[160] = {0};
+        swprintf_s(msg, L"RFID unlock failed (0x%08X / 0x%08X). Check enrolled Windows credentials.",
+                   static_cast<unsigned int>(ntsStatus),
+                   static_cast<unsigned int>(ntsSubstatus));
+        AllocCoTaskString(msg, ppwszOptionalStatusText);
         if (pcpsiOptionalStatusIcon) *pcpsiOptionalStatusIcon = CPSI_ERROR;
     }
     return S_OK;
