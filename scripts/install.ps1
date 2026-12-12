@@ -29,6 +29,10 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Copy-Item -Force $dllPath $InstallDir
 Copy-Item -Force $svcPath $InstallDir
 Copy-Item -Force $cliPath $InstallDir
+$guiScript = Join-Path $PSScriptRoot "RfidLockManager.ps1"
+if (Test-Path $guiScript) {
+    Copy-Item -Force $guiScript $InstallDir
+}
 
 $installedDll = Join-Path $InstallDir "RfidCredentialProvider.dll"
 $installedSvc = Join-Path $InstallDir "RfidLockService.exe"
@@ -61,4 +65,19 @@ if (-not (Test-Path $configFile)) {
 
 Write-Host "Starting RfidLockService..."
 Start-Service -Name "RfidLockService"
+
+$installedGui = Join-Path $InstallDir "RfidLockManager.ps1"
+if (Test-Path $installedGui) {
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $lnkPath = Join-Path $desktop "RFID Lock Manager.lnk"
+    $wsh = New-Object -ComObject WScript.Shell
+    $sc = $wsh.CreateShortcut($lnkPath)
+    $sc.TargetPath = "powershell.exe"
+    $sc.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$installedGui`""
+    $sc.WorkingDirectory = $InstallDir
+    $sc.Description = "RFID Windows Lock GUI Manager"
+    $sc.Save()
+    Write-Host "Created Desktop shortcut: RFID Lock Manager" -ForegroundColor Cyan
+}
+
 Write-Host "Done! Tap your enrolled RFID card to lock/unlock Windows." -ForegroundColor Green

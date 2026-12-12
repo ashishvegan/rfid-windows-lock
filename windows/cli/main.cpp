@@ -161,7 +161,7 @@ static int CmdRemoveCard(const std::string& hash, const std::wstring& portOverri
     return 1;
 }
 
-static int CmdSetup(const std::wstring& portOverride) {
+static int CmdSetup(const std::wstring& portOverride, bool nonInteractive) {
     RfidLock::SerialPort port;
     if (!FindAndOpenEsp32(port, portOverride)) {
         std::wcerr << L"Error: Could not find ESP32-RFID-LOCK.\n"
@@ -207,16 +207,24 @@ static int CmdSetup(const std::wstring& portOverride) {
     DWORD clen = MAX_COMPUTERNAME_LENGTH + 1;
     GetComputerNameW(compName, &clen);
 
-    std::wcout << L"Windows Domain (press Enter for local PC '" << compName << L"'): ";
-    std::getline(std::wcin, cfg.domain);
-    if (cfg.domain.empty()) cfg.domain = compName;
+    if (nonInteractive) {
+        std::getline(std::wcin, cfg.domain);
+        std::getline(std::wcin, cfg.username);
+        std::getline(std::wcin, cfg.password);
+        if (cfg.domain.empty()) cfg.domain = compName;
+        if (cfg.username.empty()) cfg.username = defaultUser;
+    } else {
+        std::wcout << L"Windows Domain (press Enter for local PC '" << compName << L"'): ";
+        std::getline(std::wcin, cfg.domain);
+        if (cfg.domain.empty()) cfg.domain = compName;
 
-    std::wcout << L"Windows Username (press Enter for '" << defaultUser << L"'): ";
-    std::getline(std::wcin, cfg.username);
-    if (cfg.username.empty()) cfg.username = defaultUser;
+        std::wcout << L"Windows Username (press Enter for '" << defaultUser << L"'): ";
+        std::getline(std::wcin, cfg.username);
+        if (cfg.username.empty()) cfg.username = defaultUser;
 
-    std::wcout << L"Windows Password (input hidden): ";
-    cfg.password = ReadMaskedPassword();
+        std::wcout << L"Windows Password (input hidden): ";
+        cfg.password = ReadMaskedPassword();
+    }
     if (cfg.password.empty()) {
         std::wcerr << L"Error: Password cannot be empty.\n";
         return 1;
@@ -232,12 +240,14 @@ static int CmdSetup(const std::wstring& portOverride) {
     cfg.Wipe();
     std::wcout << L"Saved DPAPI-encrypted configuration to " << RfidLock::CONFIG_FILE << L"\n";
 
-    std::wcout << L"Enroll an RFID card now? [Y/n]: ";
-    std::wstring ans;
-    std::getline(std::wcin, ans);
-    if (ans.empty() || ans[0] == L'Y' || ans[0] == L'y') {
-        port.Close();
-        return CmdEnrollCard(portOverride);
+    if (!nonInteractive) {
+        std::wcout << L"Enroll an RFID card now? [Y/n]: ";
+        std::wstring ans;
+        std::getline(std::wcin, ans);
+        if (ans.empty() || ans[0] == L'Y' || ans[0] == L'y') {
+            port.Close();
+            return CmdEnrollCard(portOverride);
+        }
     }
 
     return 0;
@@ -251,13 +261,16 @@ int wmain(int argc, wchar_t* argv[]) {
 
     std::wstring cmd = argv[1];
     std::wstring portOverride;
+    bool nonInteractive = false;
     for (int i = 2; i < argc; ++i) {
         if (wcscmp(argv[i], L"--port") == 0 && i + 1 < argc) {
             portOverride = argv[++i];
+        } else if (wcscmp(argv[i], L"--non-interactive") == 0) {
+            nonInteractive = true;
         }
     }
 
-    if (cmd == L"setup")       return CmdSetup(portOverride);
+    if (cmd == L"setup")       return CmdSetup(portOverride, nonInteractive);
     if (cmd == L"enroll-card") return CmdEnrollCard(portOverride);
     if (cmd == L"list-cards")  return CmdListCards(portOverride);
     if (cmd == L"status")      return CmdStatus();
