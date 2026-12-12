@@ -1,5 +1,7 @@
 #include <windows.h>
 #include <shlwapi.h>
+#include <new>
+#include <string>
 #include "RfidCredentialProvider.h"
 #include "../common/Protocol.h"
 

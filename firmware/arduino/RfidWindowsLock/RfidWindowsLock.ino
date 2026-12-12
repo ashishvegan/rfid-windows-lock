@@ -123,8 +123,39 @@ static void sha256(const uint8_t* data, size_t len, uint8_t out[HASH_LEN]) {
 static void hmacSha256(const uint8_t* key, size_t keyLen,
                        const uint8_t* msg, size_t msgLen,
                        uint8_t out[HASH_LEN]) {
+    // RFC 2104 HMAC-SHA256 using mbedtls_md (compatible with all ESP32 core versions)
+    static constexpr size_t BLOCK_SIZE = 64;
+    uint8_t k0[BLOCK_SIZE] = {0};
+    if (keyLen > BLOCK_SIZE) {
+        sha256(key, keyLen, k0);
+    } else {
+        memcpy(k0, key, keyLen);
+    }
+
+    uint8_t ipad[BLOCK_SIZE];
+    uint8_t opad[BLOCK_SIZE];
+    for (size_t i = 0; i < BLOCK_SIZE; ++i) {
+        ipad[i] = k0[i] ^ 0x36;
+        opad[i] = k0[i] ^ 0x5c;
+    }
+
+    uint8_t inner[HASH_LEN];
     const mbedtls_md_info_t* info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-    mbedtls_md_hmac(info, key, keyLen, msg, msgLen, out);
+    mbedtls_md_context_t ctx;
+    mbedtls_md_init(&ctx);
+    mbedtls_md_setup(&ctx, info, 0);
+
+    mbedtls_md_starts(&ctx);
+    mbedtls_md_update(&ctx, ipad, BLOCK_SIZE);
+    mbedtls_md_update(&ctx, msg, msgLen);
+    mbedtls_md_finish(&ctx, inner);
+
+    mbedtls_md_starts(&ctx);
+    mbedtls_md_update(&ctx, opad, BLOCK_SIZE);
+    mbedtls_md_update(&ctx, inner, HASH_LEN);
+    mbedtls_md_finish(&ctx, out);
+
+    mbedtls_md_free(&ctx);
 }
 
 static void feedbackSuccess() {
